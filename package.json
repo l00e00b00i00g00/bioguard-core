@@ -1,0 +1,42 @@
+{
+  "name": "bioguard-core",
+  "version": "0.1.0",
+  "description": "Standalone BioGuard Core local screening CLI",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/l00e00b00i00g00/bioguard-core.git"
+  },
+  "homepage": "https://github.com/l00e00b00i00g00/bioguard-core#readme",
+  "bugs": {
+    "url": "https://github.com/l00e00b00i00g00/bioguard-core/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "bioguard": "dist/bioguard-core.cjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "bioguard": "tsx src/cli.ts",
+    "build": "node scripts/build.mjs",
+    "check:catalog": "node scripts/check-catalog.mjs",
+    "prepack": "node scripts/build.mjs",
+    "test": "tsx --test test/*.test.ts",
+    "test:package": "node scripts/test-package.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "zod": "4.6.7"
+  }
+}

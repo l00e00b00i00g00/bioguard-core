@@ -1,0 +1,102 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+  id-token: write
+  pull-requests: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      # Runs first so nothing is published when a later step is bound to fail.
+      - name: Check release prerequisites
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          failed=0
+          if [ "$REPOSITORY_PRIVATE" != "false" ]; then
+            echo "::error::The repository must be public: npm rejects provenance from private repositories, and Homebrew cannot download their release assets."
+            failed=1
+          fi
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "::error::The NPM_TOKEN Actions secret is missing."
+            failed=1
+          fi
+          exit "$failed"
+
+      - name: Check out the release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          # Writes the .npmrc that makes npm publish read NODE_AUTH_TOKEN.
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify tag version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          package_version="$(node -p "require('./package.json').version")"
+          if [ "$version" != "$package_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package version $package_version."
+            exit 1
+          fi
+          echo "BIOGUARD_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build and smoke test the standalone CLI
+        run: npm test && npm run build && npm run test:package
+
+      - name: Pack and publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          # A re-run after a later failure must not stop on the version already published.
+          if npm view "bioguard-core@${BIOGUARD_VERSION}" version >/dev/null 2>&1; then
+            echo "bioguard-core@${BIOGUARD_VERSION} is already on npm; skipping publish."
+            exit 0
+          fi
+          npm publish "$RUNNER_TEMP/bioguard-core-${BIOGUARD_VERSION}.tgz" --access public --provenance
+
+      - name: Create the Homebrew archive and formula
+        id: homebrew
+        run: |
+          archive="$RUNNER_TEMP/bioguard-core-v${BIOGUARD_VERSION}.tar.gz"
+          node scripts/archive-release.mjs "$archive"
+          sha256="$(sha256sum "$archive" | cut -d' ' -f1)"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          sha256sum "$archive" > "$archive.sha256"
+          echo "checksum=$archive.sha256" >> "$GITHUB_OUTPUT"
+          node scripts/update-formula.mjs "$BIOGUARD_VERSION" "$sha256"
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${{ steps.homebrew.outputs.archive }}" "${{ steps.homebrew.outputs.checksum }}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${{ steps.homebrew.outputs.archive }}" "${{ steps.homebrew.outputs.checksum }}" --generate-notes
+          fi
+
+      - name: Open a Homebrew formula update pull request
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
+        with:
+          base: main
+          branch: automation/homebrew-bioguard-core-${{ github.ref_name }}
+          commit-message: Update BioGuard Core Homebrew formula
+          title: Update BioGuard Core Homebrew formula to ${{ github.ref_name }}
+          body: The tagged release workflow published the matching CLI archive and updated its checksum.
+          add-paths: Formula/bioguard-core.rb

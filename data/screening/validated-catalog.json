@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "validated",
+  "status": "pending",
+  "statusReason": "Aucun export IGSC autorisé n’a été fourni. Aucune séquence ni décision de blocage réglementaire n’est déclarée; le manifeste reste inactif et la production échoue en mode fermé.",
+  "name": "Référentiel validé IGSC — export autorisé requis",
+  "version": "awaiting-igsc-export-2026.10.06",
+  "publishedAt": "2026-10-06T00:00:00.000Z",
+  "validUntil": "2027-10-06T00:00:00.000Z",
+  "sourceUrl": "https://www.igsc.org/",
+  "profile": null,
+  "sources": [],
+  "recordsSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "records": []
+}
